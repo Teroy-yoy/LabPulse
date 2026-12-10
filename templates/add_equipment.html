@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LabPulse | Add Equipment</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='labpulse.css') }}">
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f6fa;
+            color: #243247;
+            padding: 30px;
+            margin: 0;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 30px auto;
+            background: white;
+            padding: 30px;
+            border-radius: 14px;
+            box-shadow: 0 2px 12px #0000000d;
+        }
+
+        h1 {
+            color: #176b55;
+        }
+
+        label {
+            display: block;
+            margin-top: 18px;
+            margin-bottom: 7px;
+            font-weight: bold;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #d5dce5;
+            border-radius: 7px;
+            font-size: 15px;
+            background: white;
+            color: #243247;
+        }
+
+        button {
+            margin-top: 25px;
+            width: 100%;
+            padding: 14px;
+            background: #176b55;
+            color: white;
+            border: none;
+            border-radius: 7px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #105541;
+        }
+
+        .error {
+            background: #ffe3e3;
+            color: #ae3434;
+            padding: 12px;
+            border-radius: 7px;
+        }
+
+        .back {
+            color: #176b55;
+            text-decoration: none;
+        }
+
+        .hint {
+            color: #718096;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+    {% include "_app_header.html" %}
+    {% include '_flash_messages.html' %}
+
+    <div class="container">
+
+        <a class="back" href="{{ url_for('equipment_list') }}">
+            ← Back to Equipment
+        </a>
+
+        <h1>Add New Equipment</h1>
+
+        <p>Register a new laboratory asset in LabPulse.</p>
+
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <label for="asset_code">Asset Code</label>
+            <input
+                type="text"
+                id="asset_code"
+                name="asset_code"
+                placeholder="Example: COMP-021"
+                required
+            >
+
+            <label for="name">Equipment Name</label>
+            <input
+                type="text"
+                id="name"
+                name="name"
+                placeholder="Example: Computer 21"
+                required
+            >
+
+            <label for="room">Laboratory Room</label>
+            <input
+                type="text"
+                id="room"
+                name="room"
+                placeholder="Example: Computer Lab 01"
+                required
+            >
+
+            <label for="condition">Equipment Condition</label>
+            <select id="condition" name="condition" required>
+                <option value="" disabled selected>Select condition</option>
+                <option value="Good">Good</option>
+                <option value="Needs Repair">Needs Repair</option>
+                <option value="Damaged">Damaged</option>
+            </select>
+
+            <label for="status">Equipment Status</label>
+            <select id="status" name="status" required>
+                <option value="" disabled selected>Select status</option>
+                <option value="Operational">Operational</option>
+                <option value="Limited">Limited</option>
+                <option value="Under Repair">Under Repair</option>
+            </select>
+
+            <button type="submit">Register Equipment</button>
+
+        </form>
+
+        <p class="hint">
+            Asset codes must be unique.
+        </p>
+
+    </div>
+</body>
+</html>

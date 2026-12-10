@@ -1,0 +1,68 @@
+
+<style>
+    .flash-stack {
+        max-width: 1200px;
+        margin: 16px auto;
+        padding: 0 25px;
+    }
+
+    .flash-message {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 16px;
+        margin-bottom: 10px;
+        border-radius: 8px;
+        font-size: 14px;
+        border: 1px solid transparent;
+    }
+
+    .flash-success {
+        background: #e9f7ef;
+        color: #176b45;
+        border-color: #b9e7cb;
+    }
+
+    .flash-error {
+        background: #ffe9e9;
+        color: #ae3434;
+        border-color: #f2bcbc;
+    }
+
+    .flash-info {
+        background: #eaf2ff;
+        color: #304f83;
+        border-color: #c4d7f5;
+    }
+
+    .flash-icon {
+        font-size: 18px;
+        font-weight: bold;
+    }
+
+    @media (max-width: 600px) {
+        .flash-stack {
+            padding: 0 12px;
+        }
+    }
+</style>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        <div class="flash-stack" aria-live="polite">
+            {% for category, message in messages %}
+                {% set style = category if category in ['success', 'error', 'info'] else 'info' %}
+
+                <div class="flash-message flash-{{ style }}"
+                     role="{{ 'alert' if style == 'error' else 'status' }}">
+
+                    <span class="flash-icon" aria-hidden="true">
+                        {{ '✓' if style == 'success' else '!' if style == 'error' else 'i' }}
+                    </span>
+
+                    <span>{{ message }}</span>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+{% endwith %}

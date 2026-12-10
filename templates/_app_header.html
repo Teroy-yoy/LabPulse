@@ -1,0 +1,14 @@
+<div class="app-shell">
+    <a class="brand" href="{{ url_for('home') }}" aria-label="LabPulse dashboard">
+        <span class="brand-mark">L</span>
+        <span class="brand-copy">
+            <strong>LabPulse</strong>
+            <small>Laboratory operations</small>
+        </span>
+    </a>
+    <nav class="app-nav" aria-label="Primary navigation">
+        <a href="{{ url_for('home') }}">Dashboard</a>
+        <a href="{{ url_for('equipment_list') }}">Equipment</a>
+        <a href="{{ url_for('manage_issues') }}">Issues</a>
+    </nav>
+</div>
