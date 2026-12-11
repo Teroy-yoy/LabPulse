@@ -2,6 +2,16 @@
 
 LabPulse is a Flask application for tracking laboratory equipment, reported issues, and repair details in a local SQLite database. It provides a small, browser-based workflow for keeping equipment records and maintenance status in one place.
 
+## Screenshots
+
+**Dashboard** — At-a-glance equipment status and recent issue reports.
+
+<img src="docs/screenshots/dashboard-wide.png" alt="LabPulse dashboard with demo equipment and issue summary" width="100%">
+
+**Equipment Management** — Searchable equipment registry with condition, status, and available actions.
+
+<img src="docs/screenshots/equipment-wide.png" alt="LabPulse equipment management page with fictional demo records" width="100%">
+
 ## The problem
 
 Equipment details, issue reports, and repair notes can be difficult to track when they are kept in separate records. LabPulse connects equipment records with their issues and repair information, making it easier to review current condition, status, and maintenance activity.
