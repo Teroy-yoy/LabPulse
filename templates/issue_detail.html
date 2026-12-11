@@ -149,8 +149,10 @@
                     {{ issue['reported_at'] }}
                 </div>
             {% endif %}
+            <p><strong>Reported by:</strong> {{ issue['reported_by_username'] or 'Legacy / unknown' }}</p>
+            <p><strong>Last updated by:</strong> {{ issue['updated_by_username'] or 'Legacy / unknown' }}</p>
 
-            <div class="actions">
+            {% if current_user['role'] in ('admin', 'technician') %}<div class="actions">
 
                 <a
                     class="action edit"
@@ -166,7 +168,7 @@
                     Repair Details
                 </a>
 
-                <form
+                {% if current_user['role'] == 'admin' %}<form
                     method="POST"
                     action="{{ url_for('delete_issue', issue_id=issue['id']) }}"
                     onsubmit="return confirm('Are you sure you want to delete this issue?');"
@@ -176,8 +178,9 @@
                         Delete Issue
                     </button>
                 </form>
+                {% endif %}
 
-            </div>
+            </div>{% endif %}
 
         </div>
 
@@ -193,6 +196,7 @@
                         <strong>Technician:</strong>
                         {{ repair['technician'] or 'Not recorded' }}
                     </p>
+                    <p><strong>Recorded by:</strong> {{ repair['created_by_username'] or 'Legacy record / unknown user' }}</p>
 
                     <p>
                         <strong>Repair Action:</strong>

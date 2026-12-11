@@ -5,6 +5,7 @@ import unittest
 
 os.environ.setdefault("LABPULSE_SECRET_KEY", "test-only-key")
 import app as labpulse
+from tests.test_support import login_client, prepare_user
 
 
 class IssueLifecycleTests(unittest.TestCase):
@@ -26,7 +27,9 @@ class IssueLifecycleTests(unittest.TestCase):
             db.commit()
         finally:
             db.close()
+        prepare_user(self.path)
         self.client = labpulse.app.test_client()
+        login_client(self.client)
 
     def tearDown(self):
         labpulse.DATABASE = self.original_database

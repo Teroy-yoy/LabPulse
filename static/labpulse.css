@@ -73,6 +73,17 @@
     margin: 0 !important;
 }
 
+.account-nav {
+    align-items: center;
+    color: var(--muted);
+    display: flex;
+    font-size: 0.78rem;
+    gap: 8px;
+}
+
+.account-nav form { margin: 0; }
+.account-nav button { padding: 7px 10px; }
+
 .app-nav a {
     background: transparent !important;
     box-shadow: none !important;

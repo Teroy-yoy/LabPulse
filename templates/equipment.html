@@ -194,9 +194,9 @@
         </a>
     </header>
 
-    <a class="add-button" href="{{ url_for('add_equipment') }}">
+    {% if current_user['role'] == 'admin' %}<a class="add-button" href="{{ url_for('add_equipment') }}">
         + Add New Equipment
-    </a>
+    </a>{% endif %}
 
     <div class="panel">
 
@@ -273,7 +273,7 @@
                 {% for item in equipment %}
                 <tr>
                     <td>{{ item["asset_code"] }}</td>
-                    <td>{{ item["name"] }}</td>
+                    <td>{{ item["name"] }}<br><small>Updated by: {{ item['updated_by_username'] or 'Legacy / unknown' }}</small></td>
                     <td>{{ item["room"] }}</td>
                     <td>{{ item["condition"] }}</td>
 
@@ -285,7 +285,7 @@
 
                     <td>
                         <div class="actions">
-
+                            {% if current_user['role'] == 'admin' %}
                             <a class="edit-button"
                                href="{{ url_for('edit_equipment', equipment_id=item['id']) }}">
                                 Edit
@@ -300,6 +300,9 @@
                                     Delete
                                 </button>
                             </form>
+                            {% else %}
+                            <span>View only</span>
+                            {% endif %}
 
                         </div>
                     </td>

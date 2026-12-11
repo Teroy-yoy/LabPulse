@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LabPulse | Sign in</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='labpulse.css') }}">
+    <style>
+        body { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+        .login-card { background: white; border: 1px solid #d9e7df; border-radius: 15px;
+            box-shadow: 0 18px 45px rgba(24,74,52,.08); max-width: 420px; padding: 32px; width: 100%; }
+        .login-card label { display:block; font-weight:700; margin:16px 0 6px; }
+        .login-card input { border:1px solid #d9e7df; border-radius:8px; padding:12px; width:100%; }
+        .login-card button { margin-top:20px; width:100%; }
+    </style>
+</head>
+<body>
+    <main class="login-card">
+        <h1>LabPulse</h1>
+        <p>Sign in to laboratory operations.</p>
+        {% include '_flash_messages.html' %}
+        <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label for="username">Username</label>
+            <input id="username" name="username" autocomplete="username" required maxlength="80">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+            <button type="submit">Sign in</button>
+        </form>
+    </main>
+</body>
+</html>

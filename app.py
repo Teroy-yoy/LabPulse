@@ -6,9 +6,10 @@ from datetime import datetime
 from pathlib import Path
 
 from flask import (
-    Flask, abort, render_template, request,
+    Flask, abort, g, render_template, request,
     redirect, session, url_for, flash
 )
+from werkzeug.security import check_password_hash
 
 app = Flask(__name__)
 ISSUE_STATUSES = ("Reported", "Under Repair", "Resolved", "Closed")
@@ -31,8 +32,19 @@ if not app.config["SECRET_KEY"]:
         "before starting LabPulse."
     )
 
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("LABPULSE_COOKIE_SECURE") == "1",
+)
+trusted_hosts = os.environ.get("LABPULSE_TRUSTED_HOSTS", "").strip()
+if trusted_hosts:
+    app.config["TRUSTED_HOSTS"] = [host.strip() for host in trusted_hosts.split(",") if host.strip()]
 
-DATABASE = Path(__file__).resolve().parent / "labpulse.db"
+
+DATABASE = Path(os.environ.get(
+    "LABPULSE_DATABASE", Path(__file__).resolve().parent / "labpulse.db"
+))
 
 
 @app.context_processor
@@ -71,6 +83,77 @@ def get_database():
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     return db
+
+
+@app.before_request
+def load_authenticated_user():
+    if request.endpoint in ("static", "login"):
+        g.user = None
+        return None
+
+    user_id = session.get("user_id")
+    if user_id is None:
+        return redirect(url_for("login", next=request.path))
+
+    db = get_database()
+    try:
+        user = db.execute(
+            "SELECT id, username, role, active FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    finally:
+        db.close()
+    if user is None or not user["active"]:
+        session.clear()
+        return redirect(url_for("login"))
+    g.user = user
+
+    admin_endpoints = {"add_equipment", "edit_equipment", "delete_equipment"}
+    staff_endpoints = {"report_issue", "edit_issue", "update_issue"}
+    if request.endpoint in admin_endpoints and user["role"] != "admin":
+        abort(403)
+    if request.endpoint in staff_endpoints and user["role"] not in ("admin", "technician"):
+        abort(403)
+    if request.endpoint == "delete_issue" and user["role"] != "admin":
+        abort(403)
+    if request.endpoint == "repair_detail" and request.method == "POST" and user["role"] not in ("admin", "technician"):
+        abort(403)
+    if request.endpoint == "edit_issue" and user["role"] not in ("admin", "technician"):
+        abort(403)
+    return None
+
+
+@app.context_processor
+def inject_authenticated_user():
+    return {"current_user": getattr(g, "user", None)}
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        db = get_database()
+        try:
+            user = db.execute(
+                "SELECT id, password_hash, active FROM users WHERE username = ? COLLATE NOCASE",
+                (username,),
+            ).fetchone()
+        finally:
+            db.close()
+        if user is None or not user["active"] or not check_password_hash(user["password_hash"], password):
+            flash("Invalid username or password.", "error")
+            return render_template("login.html"), 401
+        session.clear()
+        session["user_id"] = user["id"]
+        return redirect(url_for("home"))
+    return render_template("login.html")
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
 
 
 def get_table_columns(db, table):
@@ -177,10 +260,14 @@ def get_issue_record(db, issue_id):
             equipment.asset_code,
             equipment.name AS name,
             equipment.name AS equipment_name,
-            equipment.room
+            equipment.room,
+            reporter.username AS reported_by_username,
+            updater.username AS updated_by_username
         FROM issues
         LEFT JOIN equipment
             ON issues.equipment_id = equipment.id
+        LEFT JOIN users AS reporter ON reporter.id = issues.reported_by_user_id
+        LEFT JOIN users AS updater ON updater.id = issues.updated_by_user_id
         WHERE issues.id = ?
     """, (issue_id,)).fetchone()
 
@@ -323,7 +410,13 @@ def equipment_list():
     status_filter = request.args.get("status", "").strip()
     condition_filter = request.args.get("condition", "").strip()
 
-    query = "SELECT * FROM equipment WHERE 1=1"
+    query = """SELECT equipment.*,
+        created_user.username AS created_by_username,
+        updated_user.username AS updated_by_username
+        FROM equipment
+        LEFT JOIN users AS created_user ON created_user.id = equipment.created_by_user_id
+        LEFT JOIN users AS updated_user ON updated_user.id = equipment.updated_by_user_id
+        WHERE 1=1"""
     parameters = []
 
     if search:
@@ -346,7 +439,7 @@ def equipment_list():
         query += ' AND "condition" = ?'
         parameters.append(condition_filter)
 
-    query += " ORDER BY id DESC"
+    query += " ORDER BY equipment.id DESC"
 
     db = get_database()
 
@@ -408,12 +501,12 @@ def add_equipment():
 
             fields = [
                 "asset_code", "name", "room",
-                "status", "condition"
+                "status", "condition", "created_by_user_id", "updated_by_user_id"
             ]
 
             values = [
                 asset_code, name, room,
-                status, condition
+                status, condition, g.user["id"], g.user["id"]
             ]
 
             if "category" in columns:
@@ -510,12 +603,12 @@ def edit_equipment(equipment_id):
 
             fields = [
                 "asset_code", "name", "room",
-                "status", "condition"
+                "status", "condition", "updated_by_user_id"
             ]
 
             values = [
                 asset_code, name, room,
-                status, condition
+                status, condition, g.user["id"]
             ]
 
             if "category" in columns:
@@ -634,9 +727,9 @@ def report_issue():
 
             db.execute(f"""
                 INSERT INTO issues
-                (equipment_id, "{text_column}", status)
-                VALUES (?, ?, 'Reported')
-            """, (equipment_id, description))
+                (equipment_id, "{text_column}", status, reported_by_user_id, updated_by_user_id)
+                VALUES (?, ?, 'Reported', ?, ?)
+            """, (equipment_id, description, g.user["id"], g.user["id"]))
 
             synchronize_equipment_status(db, equipment_id)
 
@@ -699,8 +792,8 @@ def manage_issues():
                 equipment.room,
                 (
                     SELECT COUNT(*)
-                    FROM repairs
-                    WHERE repairs.issue_id = issues.id
+                    FROM repair_events
+                    WHERE repair_events.issue_id = issues.id
                 ) AS repair_count
             FROM issues
             LEFT JOIN equipment
@@ -760,10 +853,11 @@ def issue_detail(issue_id):
             return redirect(url_for("manage_issues"))
 
         repairs = db.execute("""
-            SELECT *
-            FROM repairs
+            SELECT repair_events.*, users.username AS created_by_username
+            FROM repair_events
+            LEFT JOIN users ON users.id = repair_events.created_by_user_id
             WHERE issue_id = ?
-            ORDER BY id DESC
+            ORDER BY repair_events.id DESC
         """, (issue_id,)).fetchall()
 
     finally:
@@ -803,7 +897,7 @@ def edit_issue(issue_id):
 
         repair_count = db.execute("""
             SELECT COUNT(*) AS total
-            FROM repairs
+            FROM repair_events
             WHERE issue_id = ?
         """, (issue_id,)).fetchone()["total"]
 
@@ -873,12 +967,14 @@ def edit_issue(issue_id):
                     UPDATE issues
                     SET equipment_id = ?,
                         "{text_column}" = ?,
-                        status = ?
+                        status = ?,
+                        updated_by_user_id = ?
                     WHERE id = ?
                 """, (
                     new_equipment_id,
                     form_data["problem"],
                     form_data["status"],
+                    g.user["id"],
                     issue_id
                 ))
 
@@ -937,7 +1033,7 @@ def delete_issue(issue_id):
 
         repair_count = db.execute("""
             SELECT COUNT(*) AS total
-            FROM repairs
+            FROM repair_events
             WHERE issue_id = ?
         """, (issue_id,)).fetchone()["total"]
 
@@ -1004,9 +1100,9 @@ def update_issue(issue_id):
 
         db.execute("""
             UPDATE issues
-            SET status = ?
+            SET status = ?, updated_by_user_id = ?
             WHERE id = ?
-        """, (status, issue_id))
+        """, (status, g.user["id"], issue_id))
 
         synchronize_equipment_status(
             db, issue["equipment_id"]
@@ -1040,13 +1136,13 @@ def repair_detail(issue_id):
             flash("Issue not found.", "error")
             return redirect(url_for("manage_issues"))
 
-        repair = db.execute("""
-            SELECT *
-            FROM repairs
+        repair_events = db.execute("""
+            SELECT repair_events.*, users.username AS created_by_username
+            FROM repair_events
+            LEFT JOIN users ON users.id = repair_events.created_by_user_id
             WHERE issue_id = ?
             ORDER BY id DESC
-            LIMIT 1
-        """, (issue_id,)).fetchone()
+        """, (issue_id,)).fetchall()
 
         error = None
 
@@ -1123,50 +1219,21 @@ def repair_detail(issue_id):
 
             if error is None:
 
-                if repair:
-                    db.execute("""
-                        UPDATE repairs
-                        SET technician = ?,
-                            repair_action = ?,
-                            repair_notes = ?,
-                            started_at = ?,
-                            resolved_at = ?,
-                            updated_at = CURRENT_TIMESTAMP
-                        WHERE id = ?
-                    """, (
-                        technician,
-                        repair_action,
-                        repair_notes,
-                        started_at or None,
-                        resolved_at or None,
-                        repair["id"]
-                    ))
-
-                else:
-                    db.execute("""
-                        INSERT INTO repairs (
-                            issue_id,
-                            technician,
-                            repair_action,
-                            repair_notes,
-                            started_at,
-                            resolved_at
-                        )
-                        VALUES (?, ?, ?, ?, ?, ?)
-                    """, (
-                        issue_id,
-                        technician,
-                        repair_action,
-                        repair_notes,
-                        started_at or None,
-                        resolved_at or None
-                    ))
+                db.execute("""
+                    INSERT INTO repair_events (
+                        issue_id, technician, repair_action, repair_notes,
+                        started_at, resolved_at, created_by_user_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    issue_id, technician, repair_action, repair_notes,
+                    started_at or None, resolved_at or None, g.user["id"]
+                ))
 
                 db.execute("""
                     UPDATE issues
-                    SET status = ?
+                    SET status = ?, updated_by_user_id = ?
                     WHERE id = ?
-                """, (status, issue_id))
+                """, (status, g.user["id"], issue_id))
 
                 synchronize_equipment_status(
                     db, issue["equipment_id"]
@@ -1189,18 +1256,18 @@ def repair_detail(issue_id):
         if error:
             flash(error, "error")
 
-        repair = db.execute("""
-            SELECT *
-            FROM repairs
+        repair_events = db.execute("""
+            SELECT repair_events.*, users.username AS created_by_username
+            FROM repair_events
+            LEFT JOIN users ON users.id = repair_events.created_by_user_id
             WHERE issue_id = ?
             ORDER BY id DESC
-            LIMIT 1
-        """, (issue_id,)).fetchone()
+        """, (issue_id,)).fetchall()
 
         return render_template(
             "repair_detail.html",
             issue=issue,
-            repair=repair,
+            repair_events=repair_events,
             error=error
         )
 

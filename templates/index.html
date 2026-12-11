@@ -141,9 +141,9 @@
             View Equipment
         </a>
 
-        <a class="report-btn" href="{{ url_for('report_issue') }}">
+        {% if current_user['role'] in ('admin', 'technician') %}<a class="report-btn" href="{{ url_for('report_issue') }}">
             + Report Issue
-        </a>
+        </a>{% endif %}
 
         <a class="issues-btn" href="{{ url_for('manage_issues') }}">
             Manage Issues

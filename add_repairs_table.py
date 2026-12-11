@@ -1,48 +1,19 @@
+"""Compatibility entry point; use init_db.py for all schema migrations."""
 
-import sqlite3
+import argparse
 from pathlib import Path
 
-DATABASE = Path(__file__).resolve().parent / "labpulse.db"
+from database_manager import migrate_database
 
 
-def create_repairs_table():
-    connection = sqlite3.connect(DATABASE)
-
-    try:
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS repairs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                issue_id INTEGER NOT NULL UNIQUE,
-                technician TEXT,
-                repair_action TEXT,
-                repair_notes TEXT,
-                started_at TEXT,
-                resolved_at TEXT,
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (issue_id) REFERENCES issues(id)
-            )
-        """)
-
-        connection.commit()
-
-        print("Repair tracking table created successfully.")
-
-        columns = connection.execute(
-            "PRAGMA table_info(repairs)"
-        ).fetchall()
-
-        print("\nRepairs table columns:")
-
-        for column in columns:
-            print(f"- {column[1]} ({column[2]})")
-
-    except sqlite3.Error as error:
-        print("Database error:", error)
-
-    finally:
-        connection.close()
+def create_repairs_table(database: str | Path) -> None:
+    version, backup = migrate_database(database)
+    print(f"Database is at schema version {version}; repair schema is ready.")
+    if backup:
+        print(f"Pre-migration backup: {backup}")
 
 
 if __name__ == "__main__":
-    create_repairs_table()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", required=True, type=Path)
+    create_repairs_table(parser.parse_args().database)

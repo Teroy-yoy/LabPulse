@@ -392,7 +392,7 @@
                         <!-- UPDATE STATUS -->
                         <td>
 
-                            <form
+                            {% if current_user['role'] in ('admin', 'technician') %}<form
                                 class="update-form"
                                 method="POST"
                                 action="{{ url_for('update_issue', issue_id=issue['id']) }}"
@@ -418,7 +418,7 @@
                                     Save Status
                                 </button>
 
-                            </form>
+                            </form>{% else %}<span>Read only</span>{% endif %}
 
                         </td>
 
@@ -434,7 +434,7 @@
                                     View
                                 </a>
 
-                                <a
+                                {% if current_user['role'] in ('admin', 'technician') %}<a
                                     class="action-link edit-button"
                                     href="{{ url_for('edit_issue', issue_id=issue['id']) }}"
                                 >
@@ -447,7 +447,9 @@
                                 >
                                     Repair
                                 </a>
+                                {% endif %}
 
+                                {% if current_user['role'] == 'admin' %}
                                 <form
                                     method="POST"
                                     action="{{ url_for('delete_issue', issue_id=issue['id']) }}"
@@ -463,6 +465,7 @@
                                     </button>
 
                                 </form>
+                                {% endif %}
 
                             </div>
 

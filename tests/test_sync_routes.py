@@ -5,6 +5,7 @@ import unittest
 
 os.environ.setdefault("LABPULSE_SECRET_KEY", "test-only-key")
 import app as labpulse
+from tests.test_support import login_client, prepare_user
 
 
 class SyncRouteTests(unittest.TestCase):
@@ -31,7 +32,9 @@ class SyncRouteTests(unittest.TestCase):
             """)
         finally:
             db.close()
+        prepare_user(self.path)
         self.client = labpulse.app.test_client()
+        login_client(self.client)
 
     def restore_database(self):
         labpulse.DATABASE = self.original_database

@@ -124,7 +124,18 @@
         <p class="error">{{ error }}</p>
     {% endif %}
 
-    <form method="POST">
+    <h2>Previous repair events</h2>
+    {% for event in repair_events %}
+        <div class="info">
+            <strong>{{ event['created_at'] }}</strong>
+            · {{ event['created_by_username'] or 'Legacy record / unknown user' }}
+            <p><strong>Technician:</strong> {{ event['technician'] or 'Not recorded' }}</p>
+            <p><strong>Action:</strong> {{ event['repair_action'] or 'Not recorded' }}</p>
+            <p><strong>Notes:</strong> {{ event['repair_notes'] or 'None' }}</p>
+        </div>
+    {% else %}<p>No repair events have been recorded.</p>{% endfor %}
+
+    {% if current_user['role'] in ('admin', 'technician') %}<form method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
         <label for="technician">Technician Name</label>
@@ -132,7 +143,7 @@
             type="text"
             id="technician"
             name="technician"
-            value="{{ repair['technician'] if repair else '' }}"
+            value=""
             placeholder="Enter technician name"
             maxlength="100"
             required
@@ -145,7 +156,7 @@
             maxlength="1000"
             placeholder="Describe the repair performed or planned..."
             required
-        >{{ repair['repair_action'] if repair else '' }}</textarea>
+        ></textarea>
 
         <label for="repair_notes">Additional Notes</label>
         <textarea
@@ -153,14 +164,14 @@
             name="repair_notes"
             maxlength="2000"
             placeholder="Enter additional observations..."
-        >{{ repair['repair_notes'] if repair else '' }}</textarea>
+        ></textarea>
 
         <label for="started_at">Repair Start Date</label>
         <input
             type="date"
             id="started_at"
             name="started_at"
-            value="{{ repair['started_at'] if repair and repair['started_at'] else '' }}"
+            value=""
         >
 
         <label for="resolved_at">Resolution Date</label>
@@ -168,7 +179,7 @@
             type="date"
             id="resolved_at"
             name="resolved_at"
-            value="{{ repair['resolved_at'] if repair and repair['resolved_at'] else '' }}"
+            value=""
         >
 
         <label for="status">Issue Status</label>
@@ -187,7 +198,7 @@
             Save Repair Record
         </button>
 
-    </form>
+    </form>{% else %}<p>Read-only access. Contact an administrator to record repair work.</p>{% endif %}
 
 </div>
 
