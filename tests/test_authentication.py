@@ -117,6 +117,33 @@ class AuthenticationTests(unittest.TestCase):
         self.assertTrue(labpulse.app.config["SESSION_COOKIE_HTTPONLY"])
         self.assertEqual(labpulse.app.config["SESSION_COOKIE_SAMESITE"], "Lax")
 
+    def test_security_headers_are_set(self):
+        response = labpulse.app.test_client().get("/login")
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(response.headers["X-Frame-Options"], "DENY")
+        self.assertEqual(response.headers["Referrer-Policy"], "strict-origin-when-cross-origin")
+
+    def test_request_body_limit_is_configured(self):
+        self.assertEqual(labpulse.app.config["MAX_CONTENT_LENGTH"], 64 * 1024)
+        response = labpulse.app.test_client().post(
+            "/login", data={"username": "x" * (64 * 1024), "password": "x"}
+        )
+        self.assertEqual(response.status_code, 413)
+
+    def test_equipment_text_fields_are_length_limited(self):
+        client, login_response = self.client_for("administrator")
+        self.assertEqual(login_response.status_code, 302)
+        response = self.post(
+            client, "/equipment/add", asset_code="A-1", name="N" * 121,
+            room="Lab", category=""
+        )
+        self.assertEqual(response.status_code, 302)
+        db = sqlite3.connect(self.database)
+        try:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM equipment").fetchone()[0], 0)
+        finally:
+            db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

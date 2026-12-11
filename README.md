@@ -43,7 +43,7 @@ Equipment details, issue reports, and maintenance notes are often tracked separa
 
 Flask routes validate form submissions, enforce authentication and role permissions, and render pages from `templates/`. Equipment and issues are stored in SQLite and linked by equipment ID. Relevant issue changes recalculate equipment status. Repair submissions create new rows in `repair_events`; database triggers prevent changing or deleting those events. Older repair rows are retained in the `repairs` table and copied into the event table during migration.
 
-Database setup and upgrades are explicit. Importing or starting the Flask application does not create or migrate a database. `init_db.py` delegates to the versioned migration manager and requires the exact database path. Existing databases are backed up before pending migrations. Unsupported repair records without a valid issue link cause migration to stop rather than inventing a relationship. Migrations are transactional, but operators should retain and verify backups before any production use.
+Database setup and upgrades are explicit. Importing or starting the Flask application does not create or migrate a database. `init_db.py` delegates to the versioned migration manager and requires the exact database path. Existing databases are backed up before pending migrations. Legacy repair records with missing issue links are preserved in `legacy_repair_quarantine` for review; no issue relationship is invented. Migrations are transactional, but operators should retain and verify backups before any production use.
 
 ## Windows setup
 
@@ -134,6 +134,10 @@ python user_admin.py --database $env:LABPULSE_DATABASE set-password --username t
 
 Password reset commands prompt securely. The utility prevents demoting or deactivating the last active administrator.
 
+## Deployment preparation
+
+The WSGI entry point is `wsgi:application`. A candidate staging architecture and setup checklist are documented in [Deployment and staging preparation](docs/DEPLOYMENT.md). No service has been created or deployed. Do not use a free or ephemeral filesystem for a database containing records that must persist.
+
 ## Run the tests
 
 From the project folder, run the complete suite with the project virtual environment:
@@ -152,11 +156,13 @@ LabPulse-Working/
 ├── database_manager.py       # Versioned migrations, backup, and restore
 ├── init_db.py                # Explicit database initialization/migration entry point
 ├── user_admin.py             # Local account administration CLI
+├── wsgi.py                   # WSGI application entry point
 ├── add_repairs_table.py      # Compatibility entry point for repair-table migration
 ├── seed_db.py                # Optional sample-data script for a chosen database
 ├── requirements.txt          # Pinned Python dependency
 ├── static/                   # Application styles
 ├── templates/                # Jinja pages and forms
+├── docs/DEPLOYMENT.md        # Hosting recommendation and staging checklist
 └── tests/                    # Authentication, lifecycle, synchronization, and migration tests
 ```
 
@@ -167,7 +173,7 @@ LabPulse is a local portfolio project. It has authentication, role checks, expli
 - The app uses SQLite and the built-in Flask development server, bound to localhost. It has no production web-server or deployment configuration.
 - A single SQLite file is intended for local use. Concurrent multi-user workloads, operational monitoring, and disaster-recovery procedures have not been validated.
 - Legacy equipment and issue records receive no historical user attribution during migration. Existing repair rows are retained and copied to `repair_events`; their actor is unknown and remains blank.
-- A legacy repair row without a valid issue link is rejected during migration and requires manual review before retrying.
+- Legacy repair rows without a valid issue link are quarantined, not attached to invented issues. They require manual review and are not shown as active repair events until reconciled.
 - Equipment with linked issue history cannot currently be deleted. Issues with associated repair records cannot currently be deleted.
 - User accounts are managed through a local command-line utility; there is no self-service registration, account recovery workflow, or multi-factor authentication.
 - Backups are created and restored by local commands. Off-site storage, scheduled backups, and restore drills are operational responsibilities and are not automated by the app.

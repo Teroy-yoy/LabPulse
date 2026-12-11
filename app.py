@@ -36,6 +36,7 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("LABPULSE_COOKIE_SECURE") == "1",
+    MAX_CONTENT_LENGTH=64 * 1024,
 )
 trusted_hosts = os.environ.get("LABPULSE_TRUSTED_HOSTS", "").strip()
 if trusted_hosts:
@@ -45,6 +46,15 @@ if trusted_hosts:
 DATABASE = Path(os.environ.get(
     "LABPULSE_DATABASE", Path(__file__).resolve().parent / "labpulse.db"
 ))
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    return response
 
 
 @app.context_processor
@@ -486,6 +496,11 @@ def add_equipment():
             )
             return redirect(url_for("add_equipment"))
 
+        if (len(asset_code) > 40 or len(name) > 120 or len(category) > 100
+                or len(room) > 120):
+            flash("Equipment fields exceed their maximum lengths.", "error")
+            return redirect(url_for("add_equipment"))
+
         if status not in ("Operational", "Limited", "Under Repair"):
             flash("Invalid equipment status.", "error")
             return redirect(url_for("add_equipment"))
@@ -572,6 +587,13 @@ def edit_equipment(equipment_id):
 
             if not asset_code or not name or not room:
                 flash("Asset code, name, and room are required.", "error")
+                return redirect(
+                    url_for("edit_equipment", equipment_id=equipment_id)
+                )
+
+            if (len(asset_code) > 40 or len(name) > 120 or len(category) > 100
+                    or len(room) > 120):
+                flash("Equipment fields exceed their maximum lengths.", "error")
                 return redirect(
                     url_for("edit_equipment", equipment_id=equipment_id)
                 )

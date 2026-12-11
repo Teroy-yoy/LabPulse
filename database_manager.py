@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sqlite3
 import tempfile
@@ -157,13 +158,31 @@ def _add_attribution_and_repair_events(connection: sqlite3.Connection) -> None:
                     "REFERENCES users(id) ON DELETE SET NULL"
                 )
 
-    orphan_count = connection.execute("""SELECT COUNT(*) FROM repairs r
+    repair_columns = [row[1] for row in connection.execute("PRAGMA table_info(repairs)")]
+    orphan_rows = connection.execute("""SELECT r.* FROM repairs r
         LEFT JOIN issues i ON i.id = r.issue_id
-        WHERE r.issue_id IS NULL OR i.id IS NULL""").fetchone()[0]
-    if orphan_count:
-        raise RuntimeError(
-            f"Cannot migrate repair events: {orphan_count} repair rows have no valid issue link."
-        )
+        WHERE r.issue_id IS NULL OR i.id IS NULL""").fetchall()
+    connection.execute("""CREATE TABLE legacy_repair_quarantine (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_repair_id INTEGER,
+        issue_id INTEGER,
+        original_record_json TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        quarantined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
+    for row in orphan_rows:
+        original_record = {}
+        for column, value in zip(repair_columns, row):
+            original_record[column] = (
+                {"binary_hex": value.hex()} if isinstance(value, bytes) else value
+            )
+        connection.execute("""INSERT INTO legacy_repair_quarantine
+            (source_repair_id, issue_id, original_record_json, reason)
+            VALUES (?, ?, ?, ?)""", (
+                original_record.get("id"), original_record.get("issue_id"),
+                json.dumps(original_record, ensure_ascii=False),
+                "Legacy repair has no matching issue; relationship requires manual review.",
+            ))
 
     connection.execute("""CREATE TABLE repair_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -180,8 +199,9 @@ def _add_attribution_and_repair_events(connection: sqlite3.Connection) -> None:
     connection.execute("""INSERT INTO repair_events (
         id, issue_id, technician, repair_action, repair_notes, started_at,
         resolved_at, created_at
-    ) SELECT id, issue_id, technician, repair_action, repair_notes, started_at,
-        resolved_at, COALESCE(created_at, CURRENT_TIMESTAMP) FROM repairs""")
+    ) SELECT r.id, r.issue_id, r.technician, r.repair_action, r.repair_notes, r.started_at,
+        r.resolved_at, COALESCE(r.created_at, CURRENT_TIMESTAMP) FROM repairs r
+        INNER JOIN issues i ON i.id = r.issue_id""")
     connection.execute("""CREATE TRIGGER repair_events_no_update
         BEFORE UPDATE ON repair_events BEGIN
             SELECT RAISE(ABORT, 'repair events are append-only');
